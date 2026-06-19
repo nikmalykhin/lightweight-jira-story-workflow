@@ -1,6 +1,6 @@
 ---
 name: wf-story-plan
-description: Workflow entrypoint to convert clarified Jira story context into isolated, atomic, reviewable implementation tasks in chat.
+description: Workflow entrypoint to convert clarified Jira story context into isolated, atomic, single-repository implementation tasks in chat.
 ---
 
 # Workflow: Story Plan
@@ -11,9 +11,11 @@ Use this workflow skill after `$wf-story-kick-off` when the story is clear enoug
 
 Convert the clarified Jira story into isolated, atomic, reviewable implementation tasks.
 
+Every proposed task must target exactly one repository.
+
 This workflow prepares the plan in the chat only.
 
-It does not write the task plan file. Use `$wf-task-plan-create` for that.
+It does not write the task plan file. Use `$wf-task-plan-create <story-key>` for that.
 
 ## Input
 
@@ -23,32 +25,30 @@ Expected input:
 $wf-story-plan
 ```
 
-Optional input:
-
-```
-$wf-story-plan <jira-story>
-```
-
 Use existing `$wf-story-kick-off` context when available.
 
-If no kick-off context exists, use the Jira story or requirement provided in the workflow invocation.
+If no kick-off context exists, stop and ask the user to run `$wf-story-kick-off <jira-story>` first.
 
-If a story key is known and `.temp/<story-key>/story-context.md` exists, use it as the primary clarified story source.
+Use `.temp/<story-key>/story-context.md` as the primary clarified story source.
+If `.temp/<story-key>/story-context.md` is missing, stop and ask the user to run `$wf-story-kick-off <jira-story>` first.
 
-## Required helpers
+If a story key is known, use selected repository contexts from:
+
+```text
+.temp/<story-key>/<repo-id>/repo-context.md
+```
+
+## Required Helpers
 
 Use:
 
-```
+```text
 .agents/skills/helper-story-context/SKILL.md
 .agents/skills/helper-repo-context/SKILL.md
 .agents/skills/helper-story-task-plan/SKILL.md
 ```
 
-when planning task boundaries, expected tests, or architecture implications.
-
-If a story key is known and `.temp/<story-key>/repo-context.md` exists, use it as the repository context snapshot.
-If a story key is known and `.temp/<story-key>/story-context.md` exists, use it as the durable story clarification snapshot.
+when planning task boundaries, target repositories, expected tests, or architecture implications.
 
 ## Rules
 
@@ -56,16 +56,19 @@ If a story key is known and `.temp/<story-key>/story-context.md` exists, use it 
 - Do not create `.temp/<story-key>/<story-key>-task-plan.md`.
 - Do not implement code.
 - Do not prepare commit messages.
-- Do not inspect unrelated repository areas.
+- Do not inspect unrelated target repository areas.
 - Plan only against the clarified story scope.
+- Every proposed task must include exactly one `Repository: <repo-id>`.
+- Do not create cross-repository implementation tasks.
+- If a story needs changes in multiple repositories, split work into separate per-repository tasks.
 - If the story is still unclear, capture uncertainty as assumptions, risks, or open questions.
 - If planning would be unsafe, stop and recommend returning to `$wf-story-kick-off`.
 
-## Planning rules
+## Planning Rules
 
 Use isolated implementation tasks.
 
-Prefer this task order:
+Prefer this task order within each target repository:
 
 1. repository / persistence / external integration
 2. use case / application logic
@@ -78,26 +81,31 @@ Each task must be:
 - atomic
 - independently reviewable
 - scoped to one concern
-- safe to implement through `$wf-task-implement <task-id>`
+- scoped to exactly one target repository
+- safe to implement through `$wf-task-implement <story-key> <task-id>`
 
-Do not combine repository, use case, and controller work into one task unless they cannot be implemented safely in isolation.
+Do not combine repository, use case, and controller work into one task unless they cannot be implemented safely in isolation within the same target repository.
+
+Cross-repository dependencies are allowed only as dependencies between separate tasks.
 
 ## Output
 
 Use this structure:
 
 1. Story scope
-2. Assumptions
-3. Risks / open questions
-4. Proposed implementation tasks
-5. Task dependencies
-6. Recommended implementation order
-7. Recommendation
+2. Selected repositories
+3. Assumptions
+4. Risks / open questions
+5. Proposed implementation tasks
+6. Task dependencies
+7. Recommended implementation order
+8. Recommendation
 
 For each proposed task include:
 
 - task ID
 - task name
+- repository
 - purpose
 - in scope
 - out of scope
@@ -110,7 +118,7 @@ For each proposed task include:
 
 End with one of:
 
-```
-Ready for $wf-task-plan-create
-Needs more clarification before $wf-task-plan-create
+```text
+Ready for $wf-task-plan-create <story-key>
+Needs more clarification before $wf-task-plan-create <story-key>
 ```

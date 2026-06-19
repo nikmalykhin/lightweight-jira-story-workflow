@@ -1,6 +1,6 @@
 ---
 name: helper-story-task-plan
-description: Helper skill used by wf-* workflow skills to create, read, and validate story-level Jira task plans with stable task IDs, scope boundaries, dependencies, and expected tests.
+description: Helper skill used by wf-* workflow skills to create, read, and validate story-level Jira task plans with stable task IDs, exactly one repository per task, scope boundaries, dependencies, and expected tests.
 ---
 
 # Helper: Story Task Plan
@@ -16,7 +16,7 @@ A story task plan converts one Jira story into isolated implementation tasks.
 The task plan is the source of truth for:
 
 - `$wf-task-plan-verify`
-- `$wf-task-implement <task-id>`
+- `$wf-task-implement <story-key> <task-id>`
 - `$wf-task-verify <task-id>`
 - `$wf-task-commit <task-id>`
 
@@ -30,11 +30,17 @@ Task plans live at:
 
 Example:
 
-```
+```text
 .temp/BAU-1234/BAU-1234-task-plan.md
 ```
 
-## Required structure
+Selected target repository context lives at:
+
+```text
+.temp/<story-key>/<repo-id>/repo-context.md
+```
+
+## Required Structure
 
 A task plan must include:
 
@@ -52,19 +58,20 @@ Each implementation task must include:
 
 1. task ID
 2. task name
-3. status
-4. purpose
-5. in scope
-6. out of scope
-7. likely impacted areas
-8. expected tests
-9. dependencies
+3. exactly one repository
+4. status
+5. purpose
+6. in scope
+7. out of scope
+8. likely impacted areas
+9. expected tests
+10. dependencies
 
 ## Task IDs
 
 Use stable task IDs:
 
-```
+```text
 task-001
 task-002
 task-003
@@ -72,7 +79,32 @@ task-003
 
 Do not renumber existing task IDs unless the user explicitly approves.
 
-## Task status
+## Repository Assignment
+
+Each implementation task must include exactly one repository:
+
+```text
+Repository: <repo-id>
+```
+
+The repository ID must match a selected repository with context at:
+
+```text
+.temp/<story-key>/<repo-id>/repo-context.md
+```
+
+One implementation task must target exactly one repository.
+
+If a Jira story needs changes in multiple repositories, split the work into separate per-repository tasks.
+
+A task must not modify more than one target repository.
+
+Cross-repository dependencies are allowed only as dependencies between separate tasks.
+State these dependencies explicitly in the task and in the implementation order.
+
+Do not change an existing task's repository assignment unless the user explicitly approves.
+
+## Task Status
 
 Each implementation task must include one lifecycle status:
 
@@ -83,12 +115,12 @@ Status: Committed
 ```
 
 New tasks start as `Status: Planned`.
-`$wf-task-implement <task-id>` updates the selected task to `Status: In progress` after pre-checks.
+`$wf-task-implement <story-key> <task-id>` updates the selected task to `Status: In progress` after pre-checks.
 `$wf-task-commit <task-id>` updates the selected task to `Status: Committed` only after a successful commit.
 
 Do not mark a task committed when commit preparation succeeds but no commit was created.
 
-## Plan verification status
+## Plan Verification Status
 
 Task plans must include a plan verification section.
 
@@ -96,13 +128,13 @@ Before `$wf-task-plan-verify`, the plan verification status should be `Not verif
 
 When `$wf-task-plan-verify <story-key>` returns `Ready for $wf-task-implement`, update only the plan verification section with the successful verification result.
 
-Do not update task scope, task IDs, implementation order, or task statuses during verification persistence.
+Do not update task scope, task IDs, implementation order, repository assignment, or task statuses during verification persistence.
 
-## Task isolation
+## Task Isolation
 
-Each implementation task must be atomic, isolated, and independently reviewable.
+Each implementation task must be atomic, isolated, independently reviewable, and scoped to exactly one repository.
 
-Prefer technical-layer task slicing when it fits the repository architecture.
+Prefer technical-layer task slicing when it fits the target repository architecture.
 
 Default task order:
 
@@ -112,18 +144,18 @@ Default task order:
 4. configuration / wiring, only if required
 5. observability / logging / monitoring, only if explicitly relevant
 
-For example, if a story adds a REST endpoint that calls a use case and persists data:
+For example, if a story adds behavior across two repositories:
 
-- create one task for the controller / inbound adapter contract
-- create one task for the repository / outbound adapter behaviour
-- create one task for the use case / application logic that connects domain behaviour to repository behaviour
-- add configuration or wiring as a separate task only if needed
+- create one or more tasks for repository A
+- create one or more tasks for repository B
+- represent cross-repository sequencing as dependencies between tasks
+- do not create a single task that modifies both repositories
 
-Do not combine controller, use case, and repository changes into one task unless they cannot be implemented safely in isolation.
+Do not combine controller, use case, and repository changes into one task unless they cannot be implemented safely in isolation within the same target repository.
 
 Each task must explain why it is isolated.
 
-## Implementation order
+## Implementation Order
 
 The task plan must include a recommended implementation order.
 
@@ -139,11 +171,25 @@ Prefer implementing lower-level dependencies before orchestration layers:
 4. wiring / configuration
 5. verification-only or follow-up tasks
 
+Cross-repository dependencies are allowed only through task ordering and dependencies.
+
+## Validation Rules
+
+Task plan validation must fail if:
+
+- any task is missing `Repository: <repo-id>`
+- any task declares more than one repository
+- any task scope implies changes in more than one repository
+- any task references a repo ID that is not present under `.temp/<story-key>/`
+- any task status is missing
+- any task ID is unstable or duplicated
+
 ## Rules
 
 - One task plan covers one Jira story.
 - One implementation task should be independently reviewable.
+- One implementation task must target exactly one repository.
 - Do not include unrelated refactoring or adjacent story scope.
 - Do not implement anything from this skill.
-- Preserve existing task IDs and task statuses during task plan updates unless the user explicitly approves changing them.
+- Preserve existing task IDs, task statuses, and repository assignments during task plan updates unless the user explicitly approves changing them.
 - If scope is uncertain, record it as an assumption, risk, or open question.

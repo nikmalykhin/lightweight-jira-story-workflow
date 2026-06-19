@@ -8,7 +8,9 @@
 
 - Story key: <story-key>
 - Story link: <jira-link-or-not-provided>
-- Story context: .temp/<story-key>/story-context.md / not provided
+- Story context: .temp/<story-key>/story-context.md
+- Selected repositories:
+  - <repo-id>: .temp/<story-key>/<repo-id>/repo-context.md
 - Planning source: <$wf-story-plan output, Jira description, or notes>
 
 ## Assumptions
@@ -31,8 +33,9 @@
 
 ## Implementation tasks
 
-### task-001 — <task name>
+### task-001 - <task name>
 
+Repository: <repo-id>
 Status: Planned
 
 Purpose:
@@ -65,8 +68,9 @@ Reason this task is isolated:
 
 ---
 
-### task-002 — <task name>
+### task-002 - <task name>
 
+Repository: <repo-id>
 Status: Planned
 
 Purpose:
@@ -101,9 +105,9 @@ Reason this task is isolated:
 
 ## Implementation order
 
-1. task-001 — <reason it should be first>
-2. task-002 — <dependency or sequencing reason>
-3. task-003 — <dependency or sequencing reason>
+1. task-001 - <reason it should be first>
+2. task-002 - <dependency or sequencing reason>
+3. task-003 - <dependency or sequencing reason>
 
 ## Verification notes
 

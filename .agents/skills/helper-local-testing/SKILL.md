@@ -11,7 +11,7 @@ Do not use this as a standalone workflow entrypoint. Human-invoked workflows use
 
 This skill supports:
 
-- `$wf-task-implement <task-id>`
+- `$wf-task-implement <story-key> <task-id>`
 - `$wf-task-verify <task-id>`
 - `$wf-task-commit <task-id>` when verification status is needed
 
@@ -21,6 +21,7 @@ Define the narrowest useful local verification for the selected task.
 
 This skill does not define implementation scope.
 Implementation scope comes from the selected task in the task plan.
+Run verification from the selected task's target repository.
 
 ## Verification order
 
