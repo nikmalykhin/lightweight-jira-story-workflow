@@ -8,10 +8,18 @@
 
 - Story key: <story-key>
 - Story link: <jira-link-or-not-provided>
-- Story context: .temp/<story-key>/story-context.md
+- Kick-off context: .temp/<story-key>/kick-off-context.md
 - Selected repositories:
   - <repo-id>: .temp/<story-key>/<repo-id>/repo-context.md
-- Planning source: <$wf-story-plan output, Jira description, or notes>
+- Planning source: <$wf-story-plan output and .temp/<story-key>/kick-off-context.md>
+
+## Planning references considered
+
+- Hexagonal Architecture: <used / not relevant / unavailable>
+- Testing Strategy: <used / not relevant / unavailable>
+- Internal Team Agreements:
+  - System: ALL: <used / not relevant / unavailable>
+  - System: <ONE>: <used / not relevant / unavailable>
 
 ## Assumptions
 
@@ -36,6 +44,7 @@
 ### task-001 - <task name>
 
 Repository: <repo-id>
+Technical concern / layer: <persistence | use case | controller | configuration | observability | other>
 Status: Planned
 
 Purpose:
@@ -71,6 +80,7 @@ Reason this task is isolated:
 ### task-002 - <task name>
 
 Repository: <repo-id>
+Technical concern / layer: <persistence | use case | controller | configuration | observability | other>
 Status: Planned
 
 Purpose:

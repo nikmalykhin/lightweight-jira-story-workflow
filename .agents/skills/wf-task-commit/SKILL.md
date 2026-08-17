@@ -36,6 +36,7 @@ Use these helpers when needed:
 - `.agents/skills/helper-repo-context/SKILL.md`
 - `.agents/skills/helper-story-task-plan/SKILL.md`
 - `.agents/skills/helper-local-testing/SKILL.md`
+- `.agents/skills/helper-snyk-check/SKILL.md`
 
 Use the selected task's repository context:
 
@@ -59,6 +60,8 @@ fix(BAU-1234): handle missing document metadata
 test(BAU-1234): add repository integration coverage
 ```
 
+If `helper-snyk-check` fixes Snyk successfully and leaves remediation changes to commit, create a second commit that also uses the Jira ticket as the scope.
+
 ## Commit Type
 
 Use the smallest appropriate type.
@@ -77,7 +80,7 @@ Before proposing or creating a commit:
 
 1. confirm the selected task ID
 2. confirm the Jira story key
-3. read the selected task from `.temp/<story-key>/<story-key>-task-plan.md`
+3. read the selected task from `.temp/<story-key>/story-plan.md`
 4. confirm the selected task has exactly one `Repository: <repo-id>`
 5. read `.temp/<story-key>/<repo-id>/repo-context.md`
 6. read the selected task status and stop for explicit user approval if it is not `Status: In progress`
@@ -99,19 +102,30 @@ If `$wf-task-verify` has not passed, stop unless the user explicitly accepts the
 
 Before creating a commit, run required verification in the selected target repository.
 
-Default commands:
+Run `./gradlew ktlintFormat` before any test command when Kotlin source or test files changed.
+If formatting is not run, report why.
+
+Use `.agents/skills/helper-local-testing/SKILL.md` to choose the narrowest useful test command first.
+Do not run a broader suite by default unless it is explicitly required by the target repository, task plan, or prior verification notes.
+
+If a verification command fails due to environment or runtime setup, do not treat the first failure as commit evidence.
+For environment or runtime failures such as Colima, Docker, Testcontainers, Gradle runtime setup, or formatting/tooling setup like `ktlint`, first apply `helper-local-testing` guidance and rerun the relevant command once.
+If the rerun fails for the same environment or runtime reason, stop and ask the user to inspect the local setup before continuing.
+If the rerun fails for an application or test logic reason instead, report that failure as verification evidence and do not commit without explicit user approval.
+
+Common broader verification command, when explicitly required:
 
 ```text
 ./gradlew clean build test
 ```
 
-Then run, when applicable to the target repository:
+After all required verification passes and after `git commit` succeeds, always apply `.agents/skills/helper-snyk-check/SKILL.md`.
 
-```text
-snyk test --severity-threshold=high --policy-path=.snyk
-```
 
 Use repository-specific verification only when it is captured in `repos.md`, the task plan, or the implementation verification notes.
+If the helper reports that Snyk is unavailable, unauthenticated, or otherwise blocked, stop and ask whether to continue.
+If helper-guided Snyk remediation succeeds and leaves only remediation changes in `build.gradle.kts` or `.snyk`, stage only those remediation files and create a second target repository commit for the Snyk fix.
+If helper-guided Snyk remediation leaves unrelated or ambiguous changes, stop and ask the user how to proceed before creating a second commit.
 
 If any command cannot be run, fails, or is not applicable, report:
 
@@ -121,6 +135,7 @@ If any command cannot be run, fails, or is not applicable, report:
 4. whether the user explicitly approves committing anyway
 
 Do not commit with failed or skipped required verification unless the user explicitly approves.
+Do not treat the post-commit Snyk scan as optional when the repository supports it.
 
 ## Rules
 
@@ -134,7 +149,14 @@ Do not commit with failed or skipped required verification unless the user expli
 - MUST NOT create mixed-purpose commits.
 - MUST NOT create a target repository commit that includes central workflow `.temp` updates.
 - MUST NOT mark the selected task `Status: Committed` unless `git commit` succeeds in the selected target repository.
+- MUST run `./gradlew ktlintFormat` before tests when Kotlin source or test files changed.
+- MUST use `helper-local-testing` to guide one retry when verification fails due to environment or runtime setup.
+- MUST stop and ask the user to inspect the local setup if the helper-guided retry fails for the same environment or runtime reason.
+- MUST always use `helper-snyk-check` after a successful target repository commit.
+- MUST create a second target repository commit when `helper-snyk-check` fixes Snyk successfully and leaves only remediation changes to commit.
+- MUST stop and ask the user before a second commit if the helper leaves unrelated or ambiguous working tree changes.
 - SHOULD prefer one commit per completed task.
+- SHOULD use a concise second commit message that makes the Snyk remediation explicit.
 - SHOULD prefer a single-line commit message.
 - SHOULD use a commit body only when extra review context is useful.
 - SHOULD keep the description concise.
@@ -151,13 +173,22 @@ When preparing a commit, report:
 4. changed files
 5. scope check
 6. verification status
-7. Snyk status, if applicable
-8. proposed commit message
-9. commit readiness
+7. whether environment-related verification failures were retried once using `helper-local-testing`
+8. Snyk status
+9. proposed primary commit message
+10. proposed second commit message, if required
+11. commit readiness
 
 When creating a commit, stage only files that belong to the selected task in the selected target repository.
 
-After `git commit` succeeds in the selected target repository, update only the selected task in `.temp/<story-key>/<story-key>-task-plan.md` to:
+If `helper-snyk-check` reports successful remediation with remaining working tree changes, stage only the remediation files and create a second commit before finishing the workflow.
+Prefer a commit message such as:
+
+```text
+chore(<Jira-ticket>): fix snyk findings
+```
+
+After the primary commit succeeds, the required post-commit Snyk step finishes, any required second Snyk-remediation commit succeeds, and no helper-guided Snyk remediation changes remain unresolved in the working tree, update only the selected task in `.temp/<story-key>/story-plan.md` to:
 
 ```text
 Status: Committed

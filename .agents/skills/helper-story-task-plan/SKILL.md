@@ -15,7 +15,7 @@ A story task plan converts one Jira story into isolated implementation tasks.
 
 The task plan is the source of truth for:
 
-- `$wf-task-plan-verify`
+- `$wf-story-plan-verify`
 - `$wf-task-implement <story-key> <task-id>`
 - `$wf-task-verify <task-id>`
 - `$wf-task-commit <task-id>`
@@ -25,13 +25,13 @@ The task plan is the source of truth for:
 Task plans live at:
 
 ```text
-.temp/<story-key>/<story-key>-task-plan.md
+.temp/<story-key>/story-plan.md
 ```
 
 Example:
 
 ```text
-.temp/BAU-1234/BAU-1234-task-plan.md
+.temp/BAU-1234/story-plan.md
 ```
 
 Selected target repository context lives at:
@@ -47,25 +47,27 @@ A task plan must include:
 1. story key
 2. story summary
 3. source context
-4. assumptions
-5. risks / open questions
-6. plan verification status
-7. implementation tasks
-8. implementation order
-9. verification notes
+4. planning references considered
+5. assumptions
+6. risks / open questions
+7. plan verification status
+8. implementation tasks
+9. implementation order
+10. verification notes
 
 Each implementation task must include:
 
 1. task ID
 2. task name
 3. exactly one repository
-4. status
-5. purpose
-6. in scope
-7. out of scope
-8. likely impacted areas
-9. expected tests
-10. dependencies
+4. technical concern / layer
+5. status
+6. purpose
+7. in scope
+8. out of scope
+9. likely impacted areas
+10. expected tests
+11. dependencies
 
 ## Task IDs
 
@@ -124,9 +126,9 @@ Do not mark a task committed when commit preparation succeeds but no commit was 
 
 Task plans must include a plan verification section.
 
-Before `$wf-task-plan-verify`, the plan verification status should be `Not verified`.
+Before `$wf-story-plan-verify`, the plan verification status should be `Not verified`.
 
-When `$wf-task-plan-verify <story-key>` returns `Ready for $wf-task-implement`, update only the plan verification section with the successful verification result.
+When `$wf-story-plan-verify <story-key>` returns `Ready for $wf-task-implement`, update only the plan verification section with the successful verification result.
 
 Do not update task scope, task IDs, implementation order, repository assignment, or task statuses during verification persistence.
 
@@ -138,7 +140,7 @@ Prefer technical-layer task slicing when it fits the target repository architect
 
 Default task order:
 
-1. repository / persistence / external integration
+1. persistence / repository-layer / external integration
 2. use case / application logic
 3. controller / inbound adapter
 4. configuration / wiring, only if required
@@ -151,7 +153,9 @@ For example, if a story adds behavior across two repositories:
 - represent cross-repository sequencing as dependencies between tasks
 - do not create a single task that modifies both repositories
 
-Do not combine controller, use case, and repository changes into one task unless they cannot be implemented safely in isolation within the same target repository.
+Do not combine persistence / repository-layer, use case / application logic, controller / inbound adapter, configuration / wiring, and observability / monitoring work into one task.
+
+Combine adjacent concerns only when they cannot compile, test, or be reviewed safely in isolation within the same target repository.
 
 Each task must explain why it is isolated.
 
@@ -165,11 +169,11 @@ If one task depends on another, state that dependency in the task and in the imp
 
 Prefer implementing lower-level dependencies before orchestration layers:
 
-1. repository / adapter dependency
+1. persistence / repository-layer / adapter dependency
 2. use case / application orchestration
 3. controller / inbound exposure
 4. wiring / configuration
-5. verification-only or follow-up tasks
+5. observability / monitoring or verification-only follow-up tasks
 
 Cross-repository dependencies are allowed only through task ordering and dependencies.
 
@@ -181,6 +185,8 @@ Task plan validation must fail if:
 - any task declares more than one repository
 - any task scope implies changes in more than one repository
 - any task references a repo ID that is not present under `.temp/<story-key>/`
+- any task is missing a technical concern / layer
+- any task combines multiple technical concerns without explaining why separate isolated tasks would be unsafe
 - any task status is missing
 - any task ID is unstable or duplicated
 

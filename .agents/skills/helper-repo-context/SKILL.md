@@ -1,6 +1,6 @@
 ---
 name: helper-repo-context
-description: Helper skill used by wf-* workflow skills to select and verify target repositories from repos.md before repository-dependent work.
+description: Helper skill used by wf-* workflow skills to select and verify target repositories from repos.md and local .env before repository-dependent work.
 ---
 
 # Helper: Target Repository Context
@@ -11,21 +11,53 @@ Do not use this as a standalone workflow entrypoint. Human-invoked workflows use
 
 ## Goal
 
-Select and confirm target repository context from the central workflow repository without relying on hardcoded repository names or previous chat context.
+Select and confirm target repository context from the central workflow repository without relying on hardcoded repository names, local paths in shared artifacts, or previous chat context.
 
 Repository context must not expose engineer-specific absolute home directory paths in shared snapshots.
 
-## Source
+## Source Files
 
-Read target repository candidates from:
+Use:
 
 ```text
 repos.md
+.env
 ```
 
-Each `## <repo-id>` section defines one selectable target repository.
+`repos.md` is the committed canonical repository registry.
+`.env` is the required local checkout binding and must be ignored by Git.
+`.env.example` is only the committed setup template.
 
-Expected fields:
+If `.env` is missing, stop with `Target repository context incomplete`.
+
+Do not use process environment variables as a fallback for repo checkout paths.
+
+## Script
+
+Use the script as the primary context check:
+
+```bash
+bash .agents/skills/helper-repo-context/check-repo-context.sh <repo-id>
+```
+
+The script:
+
+1. reads the selected `repo-id` from `repos.md`
+2. reads the selected `Local checkout env` value from local `.env`
+3. treats `.env` as literal `KEY=value` data and does not execute it
+4. expands a leading `~` in the checkout path
+5. verifies the checkout is a Git repository
+6. verifies the local remote owner/repository matches `repos.md`
+7. fetches `origin`
+8. checks the default branch, upstream, ahead/behind counts, and working tree
+9. prints compact `key=value` output
+
+The script does not know about Jira stories.
+The script does not write `.temp` artifacts.
+
+## Expected Repos Format
+
+Each `## <repo-id>` section in `repos.md` defines one selectable target repository:
 
 ```text
 Repository name: <repository-directory-or-git-name>
@@ -37,30 +69,11 @@ Baseline test command: <command-or-not-specified>
 
 If `repos.md` is missing, incomplete, or the requested repo ID is absent, stop and ask for clarification.
 
-## Local Checkout Resolution
-
-Local checkout paths are developer-specific and must not live in `repos.md` or generated shared workflow artifacts.
-
-Resolve the selected repository checkout path from the variable named by `Local checkout env`.
-The variable may be provided by the process environment or by the central workflow repository's local `.env` file.
-
-Use `.env.example` as the committed template for expected variables.
-The local `.env` file is developer-specific and must not be committed.
-
-When reading `.env`, treat it as simple literal `KEY=value` configuration.
-Do not execute commands from `.env`.
-Expand a leading `~` to the current user's home directory before running Git checks.
-
-If `Local checkout env` is missing from `repos.md`, or the named variable is missing or empty, stop and ask the user to update `repos.md` or local `.env`.
-
-Do not write the raw resolved local checkout path to shared artifacts.
-When a repository root must be reported or stored in `repo-context.md`, normalize it using the repository root normalization rules below.
-
 ## Selection Rules
 
 During `$wf-story-kick-off`, select one or more affected target repositories.
 
-During `$wf-story-plan`, `$wf-task-plan-create <story-key>`, and `$wf-task-plan-verify`, use the story's selected repositories from:
+During `$wf-story-plan` and `$wf-story-plan-verify`, use the story's selected repositories from:
 
 ```text
 .temp/<story-key>/<repo-id>/repo-context.md
@@ -74,47 +87,99 @@ Repository: <repo-id>
 
 If the task declares no repository, multiple repositories, or an unknown repository, stop.
 
-## Checks
+## Result Values
 
-Run Git checks from the selected target repository local checkout resolved through `Local checkout env`.
+The script result must be treated as authoritative.
 
-Required identity checks:
+Result is one of:
 
-```bash
-git rev-parse --show-toplevel
-git branch --show-current
-git remote -v
+- `Target repository context confirmed`
+- `Target repository context incomplete`
+- `Target repository context conflict`
+- `Target repository not ready`
+- `Not inside a Git repository`
+
+Continue only when result is:
+
+```text
+Target repository context confirmed
 ```
 
-Required readiness checks when the active workflow needs a clean baseline:
+## Clean Baseline
 
-```bash
-git fetch origin
-git status -sb
-git status --short
-```
-
-Do not require `.agents/` in target repositories.
-The workflow skills live in the central workflow repository.
-
-Use the canonical `Remote origin` from `repos.md` as shared repository identity.
-If a local checkout uses a developer-specific SSH host alias but the remote owner and repository name still match `Remote origin`, report the alias difference as diagnostic context instead of treating it as a hard identity conflict.
-If the remote owner or repository name differs, treat it as `Target repository context conflict`.
-
-## Default Branch And Freshness
-
-Use `Default branch` from `repos.md`.
-If it is missing, assume `main` only after reporting the assumption.
-
-For story kick-off and task-plan creation, the preferred baseline is:
+For story kick-off and task-plan creation, a clean planning baseline is required:
 
 1. current branch equals the default branch
-2. local default branch is up to date with `origin/<default-branch>`
-3. working tree is clean
+2. current branch has an upstream branch
+3. upstream branch is `origin/<default-branch>`
+4. local branch is exactly up to date with `origin/<default-branch>`
+5. working tree is clean
 
-If the target repository is not on the default branch, is behind the remote default branch, or has local changes, report it and stop unless the active workflow explicitly allows continuing.
+Treat any non-zero ahead or behind count as not up to date.
+Treat any dirty working tree as not ready, including untracked files.
 
-Before implementation, verification, or commit, use the selected task's actual working branch as diagnostic context. Do not require the default branch unless the active workflow or target repository conventions require it.
+Before implementation, verification, or commit, use the selected task's actual working branch as diagnostic context unless the active workflow requires stricter readiness.
+
+`$wf-task-implement` is stricter than the default implementation baseline:
+
+1. current branch must equal the configured default branch from `repos.md`
+2. upstream must be `origin/<default-branch>`
+3. local branch must be exactly up to date with `origin/<default-branch>`
+
+If any of those checks fail during `$wf-task-implement`, stop implementation and ask the user to make the repository ready before continuing.
+
+## Optional Snapshot
+
+When a story key is known and the active workflow allows it, write the confirmed target repository context to:
+
+```text
+.temp/<story-key>/<repo-id>/repo-context.md
+```
+
+Write snapshots from the script's `key=value` output.
+Do not make `check-repo-context.sh` write story artifacts.
+
+The snapshot should include:
+
+1. story key
+2. repository ID
+3. repository root, normalized to `~` when under the current user's home directory
+4. repository name
+5. default branch
+6. current branch
+7. remote origin
+8. freshness status
+9. working tree status
+10. baseline test status, if checked
+11. baseline test command, if checked
+
+## Snapshot Comparison
+
+When `.temp/<story-key>/<repo-id>/repo-context.md` exists, compare current context against the snapshot using repository identity, not local checkout path alone.
+
+Hard identity checks:
+
+1. repository ID
+2. repository name
+3. remote owner and repository name from remote origin
+
+If any hard identity check differs, treat it as `Target repository context conflict` and stop for clarification.
+
+Soft local checks:
+
+1. repository root
+2. default branch
+3. current branch
+4. freshness status
+5. working tree status
+
+If only repository root differs but repository ID, repository name, and remote owner/repository match, do not stop. Report that the local checkout path changed and continue.
+
+If only current branch differs, do not stop unless the active workflow or target repository convention explicitly requires a specific branch. Report the branch difference.
+
+If the active workflow is allowed to write `.temp/<story-key>/<repo-id>/repo-context.md`, refresh stale soft local fields such as repository root, current branch, freshness status, or working tree status after reporting the difference.
+
+If the active workflow is not allowed to write `.temp/<story-key>/<repo-id>/repo-context.md`, do not refresh the snapshot. Report stale local fields and continue only when hard identity checks pass.
 
 ## Baseline Tests
 
@@ -130,109 +195,15 @@ Ask before running baseline tests unless the user explicitly requested them.
 Record only the command and result summary in `repo-context.md`.
 Do not write raw test output files as workflow artifacts.
 
-## Output
-
-Report:
-
-1. repository ID
-2. repository root, normalized for display
-3. repository name
-4. default branch
-5. current branch
-6. remote origin
-7. freshness status
-8. working tree status, if checked
-9. baseline test status, if checked
-10. result
-
-Result must be one of:
-
-- Target repository context confirmed
-- Target repository context incomplete
-- Target repository context conflict
-- Target repository not ready
-- Not inside a Git repository
-
 ## Rules
 
-- Do not modify files except optional `.temp/<story-key>/<repo-id>/repo-context.md` snapshot creation or refresh when the active workflow allows it.
 - Do not inspect the whole target repository.
 - Do not scan unrelated directories.
 - Do not assume repository identity from chat history.
 - Do not write engineer-specific absolute home directory paths to generated snapshots.
 - Do not use local checkout path as repository identity.
+- Do not execute `.env`.
+- Do not commit `.env`.
+- If `.env` is missing, stop.
 - If not inside a Git repository, stop.
 - If detected repository identity conflicts with `repos.md`, the Jira story, or the task plan, stop and ask for clarification.
-
-## Repository Root Normalization
-
-Use `git rev-parse --show-toplevel` to detect the actual repository root.
-
-When reporting or writing a snapshot, normalize any repository root under the current user's home directory to a home-relative path:
-
-```text
-<current-user-home>/<relative-repo-path> -> ~/<relative-repo-path>
-```
-
-Use the normalized root for human-readable output and snapshots.
-
-Do not write absolute home paths to `.temp/<story-key>/<repo-id>/repo-context.md`.
-
-`Repository root` is local diagnostic context only. It is not repository identity.
-
-## Optional Snapshot
-
-When a story key is known, write the confirmed target repository context to:
-
-```text
-.temp/<story-key>/<repo-id>/repo-context.md
-```
-
-The snapshot should include:
-
-1. story key
-2. repository ID
-3. repository root, normalized to `~` when under the current user's home directory
-4. repository name
-5. default branch
-6. current branch
-7. remote origin
-8. freshness status
-9. working tree status, if checked
-10. baseline test status, if checked
-11. baseline test command, if checked
-
-Before implementation, verification, or commit, still run:
-
-```bash
-git status --short
-```
-
-## Snapshot Comparison
-
-When `.temp/<story-key>/<repo-id>/repo-context.md` exists, compare current context against the snapshot using repository identity, not local checkout path alone.
-
-Hard identity checks:
-
-1. repository ID
-2. repository name
-3. remote owner and repository name from remote origin
-If any hard identity check differs, treat it as `Target repository context conflict` and stop for clarification.
-
-Soft local checks:
-
-1. repository root
-2. default branch
-3. current branch
-4. freshness status
-5. working tree status
-
-Before comparing repository roots, expand a leading `~` in the snapshot to the current user's home directory, or normalize the current root to `~` and compare normalized values.
-
-If only repository root differs but repository ID, repository name, and remote owner/repository match, do not stop. Report that the local checkout path changed and continue.
-
-If only current branch differs, do not stop unless the active workflow or target repository convention explicitly requires a specific branch. Report the branch difference.
-
-If the active workflow is allowed to write `.temp/<story-key>/<repo-id>/repo-context.md`, refresh stale soft local fields such as repository root, current branch, freshness status, or working tree status after reporting the difference.
-
-If the active workflow is not allowed to write `.temp/<story-key>/<repo-id>/repo-context.md`, do not refresh the snapshot. Report stale local fields and continue only when hard identity checks pass.
